@@ -124,3 +124,4 @@
 1021-backport-hwframe-transfer-buffer-pool.patch
 1022-backport-hevc-decoder-speedups.patch
 1023-backport-videotoolboxenc-fixes.patch
+1024-use-real-output-size-in-vulkan-scaler.patch

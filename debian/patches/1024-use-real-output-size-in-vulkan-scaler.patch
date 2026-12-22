@@ -1,0 +1,52 @@
+Index: FFmpeg/libavfilter/vf_scale_vulkan.c
+===================================================================
+--- FFmpeg.orig/libavfilter/vf_scale_vulkan.c
++++ FFmpeg/libavfilter/vf_scale_vulkan.c
+@@ -72,9 +72,9 @@
+ } ScaleVulkanContext;
+ 
+ static const char scale_bilinear[] = {
+-    C(0, vec4 scale_bilinear(int idx, ivec2 pos, vec2 crop_range, vec2 crop_off))
++    C(0, vec4 scale_bilinear(int idx, ivec2 pos, vec2 size, vec2 crop_range, vec2 crop_off))
+     C(0, {                                                                      )
+-    C(1,     vec2 npos = (vec2(pos) + 0.5f) / imageSize(output_img[idx]);       )
++    C(1,     vec2 npos = (vec2(pos) + 0.5f) / size;                             )
+     C(1,     npos *= crop_range;    /* Reduce the range */                      )
+     C(1,     npos += crop_off;      /* Offset the start */                      )
+     C(1,     return texture(input_img[idx], npos);                              )
+@@ -154,6 +154,7 @@
+                              FFVulkanDescriptorSetBinding *desc, AVFrame *in)
+ {
+     ScaleVulkanContext *s = ctx->priv;
++    const AVPixFmtDescriptor *odesc = av_pix_fmt_desc_get(s->vkctx.output_format);
+     GLSLD(   scale_bilinear                                                  );
+ 
+     if (s->vkctx.output_format != s->vkctx.input_format) {
+@@ -200,19 +201,24 @@
+     if (s->vkctx.output_format == s->vkctx.input_format ||
+         !ff_vk_mt_is_np_rgb(s->vkctx.input_format)) {
+         for (int i = 0; i < desc[1].elems; i++) {
+-            GLSLF(1,  size = imageSize(output_img[%i]);                    ,i);
++            /* NVIDIA reports imageSize() of NV12 rounded up to 64x16 */
++            const int chroma = i == 1 || i == 2;
++            GLSLF(1,  size = ivec2(%i, %i);
++                  ,AV_CEIL_RSHIFT(s->vkctx.output_width, chroma ? odesc->log2_chroma_w : 0)
++                  ,AV_CEIL_RSHIFT(s->vkctx.output_height, chroma ? odesc->log2_chroma_h : 0));
+             GLSLC(1,  if (IS_WITHIN(pos, size)) {                            );
+             switch (s->scaler) {
+             case F_NEAREST:
+             case F_BILINEAR:
+-                GLSLF(2, vec4 res = scale_bilinear(%i, pos, c_r, c_o);     ,i);
++                GLSLF(2, vec4 res = scale_bilinear(%i, pos, size, c_r, c_o); ,i);
+                 GLSLF(2, imageStore(output_img[%i], pos, res);             ,i);
+                 break;
+             };
+             GLSLC(1, }                                                       );
+         }
+     } else {
+-        GLSLC(1, vec4 res = scale_bilinear(0, pos, c_r, c_o);                );
++        GLSLF(1, size = ivec2(%i, %i);, s->vkctx.output_width, s->vkctx.output_height);
++        GLSLC(1, vec4 res = scale_bilinear(0, pos, size, c_r, c_o);          );
+         GLSLF(1, res = rgb2yuv(res, %i);    ,s->out_range == AVCOL_RANGE_JPEG);
+         switch (s->vkctx.output_format) {
+         case AV_PIX_FMT_NV12:
