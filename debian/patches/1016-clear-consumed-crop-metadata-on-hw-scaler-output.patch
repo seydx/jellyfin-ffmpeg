@@ -64,3 +64,20 @@ Index: FFmpeg/libavfilter/vf_scale_opencl.c
      if (output->width != input->width || output->height != input->height) {
          av_frame_side_data_remove_by_props(&output->side_data, &output->nb_side_data,
                                             AV_SIDE_DATA_PROP_SIZE_DEPENDENT);
+Index: FFmpeg/libavfilter/vf_scale_vulkan.c
+===================================================================
+--- FFmpeg.orig/libavfilter/vf_scale_vulkan.c
++++ FFmpeg/libavfilter/vf_scale_vulkan.c
+@@ -449,6 +449,12 @@ static int scale_vulkan_filter_frame(AVF
+     if (err < 0)
+         goto fail;
+ 
++    // the crop carried on the input frame has been applied by the scaler
++    out->crop_top    = 0;
++    out->crop_bottom = 0;
++    out->crop_left   = 0;
++    out->crop_right  = 0;
++
+     if (out->width != in->width || out->height != in->height) {
+         av_frame_side_data_remove_by_props(&out->side_data, &out->nb_side_data,
+                                            AV_SIDE_DATA_PROP_SIZE_DEPENDENT);
