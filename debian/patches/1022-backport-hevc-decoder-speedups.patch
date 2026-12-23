@@ -5,7 +5,6 @@ Backport of FFmpeg master commits:
   4ff36f83eb lavc/hevcdec: remove data dependent branches from residual decoding
   e5a08f7c0e avcodec/hevc: fix chroma SAO filtering with 16x16 CTB
   05c6ee22be lavc/hevcdec: skip boundary strength computation for identical MvFields
-  21441b3400 avcodec/hevc/filter: fix deblocking offsets taken from the wrong CTB
   ee8cbd7dbc avcodec/hevc/mvs: zero the merge candidate list
 
 Index: FFmpeg/libavcodec/hevc/cabac.c
@@ -382,60 +381,7 @@ Index: FFmpeg/libavcodec/hevc/filter.c
 ===================================================================
 --- FFmpeg.orig/libavcodec/hevc/filter.c
 +++ FFmpeg/libavcodec/hevc/filter.c
-@@ -540,14 +540,13 @@ static void deblocking_filter_CTB(const
-     if (y_end > sps->height)
-         y_end = sps->height;
- 
--    tc_offset   = cur_tc_offset;
--    beta_offset = cur_beta_offset;
--
-     x_end2 = x_end;
-     if (x_end2 != sps->width)
-         x_end2 -= 8;
-     for (y = y0; y < y_end; y += 8) {
-         // vertical filtering luma
-+        tc_offset   = cur_tc_offset;
-+        beta_offset = cur_beta_offset;
-         for (x = x0 ? x0 : 8; x < x_end; x += 8) {
-             const int bs0 = l->vertical_bs[(x +  y      * l->bs_width) >> 2];
-             const int bs1 = l->vertical_bs[(x + (y + 4) * l->bs_width) >> 2];
-@@ -622,8 +621,8 @@ static void deblocking_filter_CTB(const
-                         const int qp1 = (get_qPy(sps, l->qp_y_tab, x - 1, y + (4 * v)) +
-                                          get_qPy(sps, l->qp_y_tab, x,     y + (4 * v)) + 1) >> 1;
- 
--                        c_tc[0] = (bs0 == 2) ? chroma_tc(pps, sps, qp0, chroma, tc_offset) : 0;
--                        c_tc[1] = (bs1 == 2) ? chroma_tc(pps, sps, qp1, chroma, tc_offset) : 0;
-+                        c_tc[0] = (bs0 == 2) ? chroma_tc(pps, sps, qp0, chroma, cur_tc_offset) : 0;
-+                        c_tc[1] = (bs1 == 2) ? chroma_tc(pps, sps, qp1, chroma, cur_tc_offset) : 0;
-                         src       = &data[chroma][(y >> sps->vshift[chroma]) * linesize[chroma] + ((x >> sps->hshift[chroma]) << sps->pixel_shift)];
-                         if (pcmf) {
-                             no_p[0] = get_pcm(sps, l->is_pcm, x - 1, y);
-@@ -642,7 +641,6 @@ static void deblocking_filter_CTB(const
-                     continue;
- 
-                 // horizontal filtering chroma
--                tc_offset = x0 ? left_tc_offset : cur_tc_offset;
-                 x_end2 = x_end;
-                 if (x_end != sps->width)
-                     x_end2 = x_end - 8 * h;
-@@ -650,13 +648,14 @@ static void deblocking_filter_CTB(const
-                     const int bs0 = l->horizontal_bs[( x          + y * l->bs_width) >> 2];
-                     const int bs1 = l->horizontal_bs[((x + 4 * h) + y * l->bs_width) >> 2];
-                     if ((bs0 == 2) || (bs1 == 2)) {
-+                        const int off = x >= x0 ? cur_tc_offset : left_tc_offset;
-                         const int qp0 = bs0 == 2 ? (get_qPy(sps, l->qp_y_tab, x,           y - 1) +
-                                                     get_qPy(sps, l->qp_y_tab, x,           y)     + 1) >> 1 : 0;
-                         const int qp1 = bs1 == 2 ? (get_qPy(sps, l->qp_y_tab, x + (4 * h), y - 1) +
-                                                     get_qPy(sps, l->qp_y_tab, x + (4 * h), y)     + 1) >> 1 : 0;
- 
--                        c_tc[0]   = bs0 == 2 ? chroma_tc(pps, sps, qp0, chroma, tc_offset)     : 0;
--                        c_tc[1]   = bs1 == 2 ? chroma_tc(pps, sps, qp1, chroma, cur_tc_offset) : 0;
-+                        c_tc[0]   = bs0 == 2 ? chroma_tc(pps, sps, qp0, chroma, off) : 0;
-+                        c_tc[1]   = bs1 == 2 ? chroma_tc(pps, sps, qp1, chroma, off) : 0;
-                         src       = &data[chroma][(y >> sps->vshift[1]) * linesize[chroma] + ((x >> sps->hshift[1]) << sps->pixel_shift)];
-                         if (pcmf) {
-                             no_p[0] = get_pcm(sps, l->is_pcm, x,           y - 1);
-@@ -675,6 +674,25 @@ static void deblocking_filter_CTB(const
+@@ -674,6 +674,25 @@ static void deblocking_filter_CTB(const
      }
  }
  
@@ -461,7 +407,7 @@ Index: FFmpeg/libavcodec/hevc/filter.c
  static int boundary_strength(const HEVCContext *s, const MvField *curr, const MvField *neigh,
                               const RefPicList *neigh_refPicList)
  {
-@@ -769,6 +787,7 @@ void ff_hevc_deblocking_boundary_strengt
+@@ -768,6 +787,7 @@ void ff_hevc_deblocking_boundary_strengt
          const RefPicList *rpl_top = (lc->boundary_flags & BOUNDARY_UPPER_SLICE) ?
                                      ff_hevc_get_ref_list(s->cur_frame, x0, y0 - 1) :
                                      s->cur_frame->refPicList;
@@ -469,7 +415,7 @@ Index: FFmpeg/libavcodec/hevc/filter.c
          int yp_pu = (y0 - 1) >> log2_min_pu_size;
          int yq_pu =  y0      >> log2_min_pu_size;
          int yp_tu = (y0 - 1) >> log2_min_tu_size;
-@@ -786,6 +805,8 @@ void ff_hevc_deblocking_boundary_strengt
+@@ -785,6 +805,8 @@ void ff_hevc_deblocking_boundary_strengt
                      bs = 2;
                  else if (curr_cbf_luma || top_cbf_luma)
                      bs = 1;
@@ -478,7 +424,7 @@ Index: FFmpeg/libavcodec/hevc/filter.c
                  else
                      bs = boundary_strength(s, curr, top, rpl_top);
                  l->horizontal_bs[((x0 + i) + y0 * l->bs_width) >> 2] = bs;
-@@ -807,6 +828,7 @@ void ff_hevc_deblocking_boundary_strengt
+@@ -806,6 +828,7 @@ void ff_hevc_deblocking_boundary_strengt
          const RefPicList *rpl_left = (lc->boundary_flags & BOUNDARY_LEFT_SLICE) ?
                                       ff_hevc_get_ref_list(s->cur_frame, x0 - 1, y0) :
                                       s->cur_frame->refPicList;
@@ -486,7 +432,7 @@ Index: FFmpeg/libavcodec/hevc/filter.c
          int xp_pu = (x0 - 1) >> log2_min_pu_size;
          int xq_pu =  x0      >> log2_min_pu_size;
          int xp_tu = (x0 - 1) >> log2_min_tu_size;
-@@ -824,6 +846,8 @@ void ff_hevc_deblocking_boundary_strengt
+@@ -823,6 +846,8 @@ void ff_hevc_deblocking_boundary_strengt
                      bs = 2;
                  else if (curr_cbf_luma || left_cbf_luma)
                      bs = 1;
@@ -495,7 +441,7 @@ Index: FFmpeg/libavcodec/hevc/filter.c
                  else
                      bs = boundary_strength(s, curr, left, rpl_left);
                  l->vertical_bs[(x0 + (y0 + i) * l->bs_width) >> 2] = bs;
-@@ -833,6 +857,44 @@ void ff_hevc_deblocking_boundary_strengt
+@@ -832,6 +857,44 @@ void ff_hevc_deblocking_boundary_strengt
      if (log2_trafo_size > log2_min_pu_size && !is_intra) {
          const RefPicList *rpl = s->cur_frame->refPicList;
  
@@ -540,7 +486,7 @@ Index: FFmpeg/libavcodec/hevc/filter.c
          // bs for TU internal horizontal PU boundaries
          for (j = 8; j < (1 << log2_trafo_size); j += 8) {
              int yp_pu = (y0 + j - 1) >> log2_min_pu_size;
-@@ -843,7 +905,7 @@ void ff_hevc_deblocking_boundary_strengt
+@@ -842,7 +905,7 @@ void ff_hevc_deblocking_boundary_strengt
                  const MvField *top  = &tab_mvf[yp_pu * min_pu_width + x_pu];
                  const MvField *curr = &tab_mvf[yq_pu * min_pu_width + x_pu];
  
@@ -549,7 +495,7 @@ Index: FFmpeg/libavcodec/hevc/filter.c
                  l->horizontal_bs[((x0 + i) + (y0 + j) * l->bs_width) >> 2] = bs;
              }
          }
-@@ -858,7 +920,7 @@ void ff_hevc_deblocking_boundary_strengt
+@@ -857,7 +920,7 @@ void ff_hevc_deblocking_boundary_strengt
                  const MvField *left = &tab_mvf[y_pu * min_pu_width + xp_pu];
                  const MvField *curr = &tab_mvf[y_pu * min_pu_width + xq_pu];
  
@@ -558,7 +504,7 @@ Index: FFmpeg/libavcodec/hevc/filter.c
                  l->vertical_bs[((x0 + i) + (y0 + j) * l->bs_width) >> 2] = bs;
              }
          }
-@@ -890,19 +952,35 @@ void ff_hevc_hls_filter(HEVCLocalContext
+@@ -889,19 +952,35 @@ void ff_hevc_hls_filter(HEVCLocalContext
      if (!skip)
          deblocking_filter_CTB(s, l, pps, sps, x, y);
      if (sps->sao_enabled && !skip) {
