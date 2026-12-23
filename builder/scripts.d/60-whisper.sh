@@ -34,6 +34,13 @@ ffbuild_dockerbuild() {
     grep -c 'ggml_opencl: failed to build program' ggml/src/ggml-opencl/ggml-opencl.cpp | grep -qx 2
     grep -q 'catch (const std::exception &) {' ggml/src/ggml-opencl/ggml-opencl.cpp
 
+    # copy_to_quant.comp includes rte.glsl twice for the set_rows shaders. shaderc rejects the
+    # repeated execution mode, and the shader generator only prints the error, so the missing
+    # symbols surface when FFmpeg links whisper.
+    sed -i -e '1i #ifndef RTE_COMP\n#define RTE_COMP' -e '$a #endif // RTE_COMP' \
+        ggml/src/ggml-vulkan/vulkan-shaders/rte.glsl
+    grep -q '^#ifndef RTE_COMP$' ggml/src/ggml-vulkan/vulkan-shaders/rte.glsl
+
     mkdir build && cd build
 
     local myconf=(
