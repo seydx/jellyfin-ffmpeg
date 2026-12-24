@@ -1,0 +1,22 @@
+Index: FFmpeg/libavcodec/decode.c
+===================================================================
+--- FFmpeg.orig/libavcodec/decode.c
++++ FFmpeg/libavcodec/decode.c
+@@ -663,6 +663,7 @@ static int decode_receive_frame_internal(AVCodecContext *avctx, AVFrame *frame,
+     DecodeContext     *dc = decode_ctx(avci);
+     int ret, ok;
+ 
++again:
+     if (avctx->active_thread_type & FF_THREAD_FRAME)
+         ret = ff_thread_receive_frame(avctx, frame, flags);
+     else
+@@ -707,6 +708,9 @@ static int decode_receive_frame_internal(AVCodecContext *avctx, AVFrame *frame,
+                     av_frame_unref(frame);
+                     return ret;
+                 }
++                /* The hwaccel dropped the frame, which also freed fdd. */
++                if (!frame->buf[0])
++                    goto again;
+             }
+ 
+             if (fdd->post_process) {

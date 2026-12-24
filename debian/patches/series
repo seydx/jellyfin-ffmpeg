@@ -124,3 +124,9 @@
 1022-backport-hevc-decoder-speedups.patch
 1023-backport-videotoolboxenc-fixes.patch
 1024-use-real-output-size-in-vulkan-scaler.patch
+1025-fix-use-after-free-on-dropped-videotoolbox-frame.patch
+1026-skip-software-tables-with-hwaccel-in-h264-hevc.patch
+1027-fix-nv12-avx2-dither-and-overrun-in-swscale.patch
+1028-backport-hevc-drop-queued-frames-on-flush.patch
+1029-fix-mfenc-double-shutdown-on-init-failure.patch
+1030-backport-v360-stereo-bounds-fixes.patch
